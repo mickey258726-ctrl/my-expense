@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>我的記帳本</title>
+  <!-- iOS 專屬 PWA 設定：加入主畫面後會隱藏網址列，變成全螢幕 App -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="記帳本">
+  <!-- 桌面圖示 -->
+  <link rel="apple-touch-icon" href="https://ui-avatars.com/api/?name=記帳&background=000000&color=fff&size=256">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-[#F2F2F7] touch-pan-y selection:bg-gray-300">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function App() {
+      // 初始化月份
+      const [currentMonth, setCurrentMonth] = useState(() => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      });
+
+      // 狀態管理
+      const [budget, setBudget] = useState(0);
+      const [income, setIncome] = useState(0);
+      const [expenses, setExpenses] = useState([]);
+      const [showSettings, setShowSettings] = useState(false);
+      
+      // 表單狀態
+      const [amount, setAmount] = useState('');
+      const [note, setNote] = useState('');
+      const [category, setCategory] = useState('餐飲 🍔');
+
+      // 分類選項
+      const categories = ['餐飲 🍔', '交通 🚗', '購物 🛍️', '娛樂 🎬', '存錢桶 💰', '信用卡 💳', '其他 📦'];
+ 
+      // 當月份改變時，從 iPhone 本地讀取資料
+      useEffect(() => {
+        const savedData = localStorage.getItem(`expense_app_${currentMonth}`);
+        if (savedData) {
+          const parsed = JSON.parse(savedData);
+          setBudget(parsed.budget || 0);
+          setIncome(parsed.income || 0);
+          setExpenses(parsed.expenses || []);
+        } else {
+          setBudget(0);
+          setIncome(0);
+          setExpenses([]);
+        }
+      }, [currentMonth]);
+
+      // 當資料改變時，自動存檔回 iPhone 本地
+      useEffect(() => {
+        const dataToSave = { budget, income, expenses };
+        localStorage.setItem(`expense_app_${currentMonth}`, JSON.stringify(dataToSave));
+      }, [budget, income, expenses, currentMonth]);
+
+      // 處理新增記帳
+      const handleAddExpense = (e) => {
+        e.preventDefault();
+        if (!amount || isNaN(amount) || amount <= 0) {
+          alert('請輸入有效的金額！');
+          return;
+        }
+        const newExpense = {
+          id: Date.now(),
+          amount: parseFloat(amount),
+          note: note || category.split(' ')[0],
+          category: category,
+          date: new Date().toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+        };
+        setExpenses([newExpense, ...expenses]);
+        setAmount('');
+        setNote('');
+      };
+
+      // 處理刪除
+      const handleDelete = (id) => {
+        if(confirm('確定要刪除這筆紀錄嗎？')) {
+          setExpenses(expenses.filter(item => item.id !== id));
+        }
+      };
+
+      // 切換月份
+      const changeMonth = (offset) => {
+        const [year, month] = currentMonth.split('-').map(Number);
+        const d = new Date(year, month - 1 + offset, 1);
+        setCurrentMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      };
+
+      // 計算
+      const totalExpense = expenses.reduce((sum, item) => sum + item.amount, 0);
+      const remaining = budget - totalExpense;
+      const isOverBudget = remaining < 0;
+
+      const [displayYear, displayMonth] = currentMonth.split('-');
+
+      if (showSettings) {
+        return (
+          <div className="max-w-md mx-auto min-h-screen bg-[#F2F2F7] p-5 pb-20">
+            <div className="flex items-center mb-8 pt-4">
+              <button onClick={() => setShowSettings(false)} className="text-blue-500 font-medium active:opacity-50">
+                &lt; 返回
+              </button>
+              <h1 className="text-xl font-bold mx-auto pr-8">本月設定</h1>
+            </div>
+            
+            <div className="bg-white rounded-2xl p-5 mb-5 shadow-sm">
+              <label className="block text-sm text-gray-500 mb-2">設定 {displayMonth} 月預算上限</label>
+              <input 
+                type="number" 
+                inputMode="decimal"
+                value={budget || ''}
+                onChange={(e) => setBudget(parseFloat(e.target.value) || 0)}
+                className="w-full text-2xl font-bold border-b-2 border-gray-100 pb-2 focus:outline-none focus:border-blue-500 text-[16px]"
+                placeholder="例如: 15000"
+              />
+            </div>
+
+            <div className="bg-white rounded-2xl p-5 shadow-sm">
+              <label className="block text-sm text-gray-500 mb-2">設定 {displayMonth} 月預期收入</label>
+              <input 
+                type="number" 
+                inputMode="decimal"
+                value={income || ''}
+                onChange={(e) => setIncome(parseFloat(e.target.value) || 0)}
+                className="w-full text-2xl font-bold border-b-2 border-gray-100 pb-2 focus:outline-none focus:border-blue-500 text-[16px]"
+                placeholder="例如: 50000"
+              />
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="max-w-md mx-auto min-h-screen bg-[#F2F2F7] p-4 pb-24 font-sans text-gray-800 relative">
+          
+          {/* 月份切換 */}
+          <div className="flex justify-between items-center mb-4 px-2 pt-2">
+            <button onClick={() => changeMonth(-1)} className="p-2 text-gray-500 active:scale-90 font-bold text-xl">&lt;</button>
+            <h2 className="text-lg font-bold">{displayYear} 年 {displayMonth} 月</h2>
+            <button onClick={() => changeMonth(1)} className="p-2 text-gray-500 active:scale-90 font-bold text-xl">&gt;</button>
+          </div>
+
+          {/* 預算卡片 */}
+          <div className="bg-gray-900 text-white rounded-3xl p-6 mb-6 shadow-md relative overflow-hidden">
+            <button 
+              onClick={() => setShowSettings(true)}
+              className="absolute top-4 right-4 text-gray-400 active:text-white p-2"
+            >
+              ⚙️ 設定
+            </button>
+            <p className="text-gray-400 text-sm mb-1">剩餘預算</p>
+            <h1 className={`text-4xl font-bold mb-4 tracking-tight ${isOverBudget ? 'text-red-400' : 'text-white'}`}>
+              ${remaining.toLocaleString()}
+            </h1>
+            <div className="flex justify-between border-t border-gray-700 pt-4">
+              <div>
+                <p className="text-gray-400 text-xs">當月支出</p>
+                <p className="font-semibold text-lg">${totalExpense.toLocaleString()}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-gray-400 text-xs">當月收入</p>
+                <p className="font-semibold text-lg text-green-400">${income.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* 記帳表單 */}
+          <form onSubmit={handleAddExpense} className="bg-white rounded-3xl p-5 mb-6 shadow-sm">
+            <div className="flex gap-3 mb-4">
+              <div className="flex-1">
+                <label className="block text-xs text-gray-400 mb-1 ml-1">金額</label>
+                <input 
+                  type="number" 
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="$ 0"
+                  className="w-full bg-gray-50 rounded-xl p-3 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-blue-100 text-[16px]"
+                />
+              </div>
+              <div className="w-1/3">
+                <label className="block text-xs text-gray-400 mb-1 ml-1">分類</label>
+                <select 
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full bg-gray-50 rounded-xl p-3 text-[16px] font-medium focus:outline-none appearance-none"
+                >
+                  {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            </div>
+            
+            <div className="mb-4">
+              <label className="block text-xs text-gray-400 mb-1 ml-1">細項 / 明目</label>
+              <input 
+                type="text" 
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="例如：雞腿便當"
+                className="w-full bg-gray-50 rounded-xl p-3 text-[16px] focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+            </div>
+
+            <button type="submit" className="w-full bg-blue-500 text-white font-bold rounded-xl p-3 shadow-md active:scale-95 transition-transform">
+              儲存花費
+            </button>
+          </form>
+
+          {/* 歷史紀錄 */}
+          <div>
+            <h3 className="text-gray-500 text-sm font-bold mb-3 ml-2">支出明細</h3>
+            {expenses.length === 0 ? (
+              <p className="text-center text-gray-400 py-6 text-sm">這個月還沒有花費紀錄喔！</p>
+            ) : (
+              <div className="space-y-3">
+                {expenses.map((item) => (
+                  <div key={item.id} className="bg-white p-4 rounded-2xl flex items-center justify-between shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="text-2xl bg-gray-50 p-2 rounded-xl">{item.category.split(' ')[1]}</div>
+                      <div>
+                        <p className="font-bold text-[16px]">{item.note}</p>
+                        <p className="text-xs text-gray-400">{item.date}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-lg">-${item.amount.toLocaleString()}</span>
+                      <button onClick={() => handleDelete(item.id)} className="text-red-300 active:text-red-500 p-2">✕</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
