@@ -53,6 +53,21 @@
 
     const { useState, useEffect } = React;
 
+    // 從紀錄中取得日期數字 (1~31)，相容舊版紀錄
+    function getRecordDay(item) {
+      if (item && item.day && !isNaN(item.day)) {
+        return Number(item.day);
+      }
+      if (item && item.date) {
+        const match = String(item.date).match(/(\d+)日/);
+        if (match) return Number(match[1]);
+      }
+      if (item && item.id && item.id > 1000000000000) {
+        return new Date(item.id).getDate();
+      }
+      return 1;
+    }
+
     function App() {
       const [currentMonth, setCurrentMonth] = useState(() => {
         const d = new Date();
@@ -65,11 +80,18 @@
       const [showSettings, setShowSettings] = useState(false);
       const [isLoading, setIsLoading] = useState(true);
       
-      // 表單狀態：'expense' (支出) 或 'income' (收入)
+      // 新增表單狀態
       const [entryType, setEntryType] = useState('expense');
       const [amount, setAmount] = useState('');
       const [note, setNote] = useState('');
+      const [entryDay, setEntryDay] = useState(() => new Date().getDate());
+
+      // 篩選狀態
       const [listFilter, setListFilter] = useState('all'); // 'all' | 'expense' | 'income'
+      const [selectedFilterDay, setSelectedFilterDay] = useState('all'); // 'all' 或 '1'~'31'
+
+      // 修改視窗狀態
+      const [editingItem, setEditingItem] = useState(null);
       
       const defaultExpenseCats = ['餐飲 🍔', '飲控 🥗', '交通 🚗', '儲值/卡費 💳', '健身 🏋️‍♂️', '購物 🛍️', '紅包/孝親 🧧', '娛樂 🎬', '其他 📦'];
       const defaultIncomeCats = ['薪資 💼', '加班費 ⏰', '獎金/紅包 🧧', '回饋/退稅 💳', '投資/利息 📈', '其他收入 ✨'];
@@ -80,6 +102,21 @@
       
       const [newExpenseCat, setNewExpenseCat] = useState('');
       const [newIncomeCat, setNewIncomeCat] = useState('');
+
+      const [displayYear, displayMonth] = currentMonth.split('-');
+      const daysInMonth = new Date(Number(displayYear), Number(displayMonth), 0).getDate();
+
+      // 切換月份時，重設日期篩選並調整新增表單預設日期
+      useEffect(() => {
+        setSelectedFilterDay('all');
+        const now = new Date();
+        const nowYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        if (currentMonth === nowYM) {
+          setEntryDay(now.getDate());
+        } else {
+          setEntryDay(1);
+        }
+      }, [currentMonth]);
 
       const handleSwitchType = (type) => {
         setEntryType(type);
@@ -105,7 +142,8 @@
                 amount: data.income,
                 note: '原有收入紀錄',
                 category: '薪資 💼',
-                date: '本月'
+                date: `${Number(displayMonth)}月1日`,
+                day: 1
               }]);
             } else {
               setIncomes([]);
@@ -194,6 +232,7 @@
         }
       };
 
+      // 新增紀錄
       const handleAddRecord = (e) => {
         e.preventDefault();
         if (!amount || isNaN(amount) || parseFloat(amount) <= 0) {
@@ -201,12 +240,22 @@
           return;
         }
         const defaultName = category.split(' ')[0];
+        const now = new Date();
+        const nowYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const chosenDay = Number(entryDay) || 1;
+        
+        let formattedDate = `${Number(displayMonth)}月${chosenDay}日`;
+        if (currentMonth === nowYM && chosenDay === now.getDate()) {
+          formattedDate = now.toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+
         const newRecord = {
           id: Date.now(),
           amount: parseFloat(amount),
           note: note.trim() || defaultName,
           category: category,
-          date: new Date().toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          day: chosenDay,
+          date: formattedDate
         };
 
         if (entryType === 'expense') {
@@ -218,6 +267,82 @@
         setNote('');
       };
 
+      // 開啟修改視窗
+      const openEditModal = (item) => {
+        const itemDay = getRecordDay(item);
+        setEditingItem({
+          id: item.id,
+          originalType: item.recordType,
+          type: item.recordType,
+          amount: String(item.amount),
+          category: item.category,
+          note: item.note,
+          originalDay: itemDay,
+          day: itemDay,
+          date: item.date
+        });
+      };
+
+      // 修改視窗內切換支出/收入類型
+      const handleEditTypeSwitch = (newType) => {
+        if (!editingItem || editingItem.type === newType) return;
+        const targetList = newType === 'expense' ? expenseCategories : incomeCategories;
+        const nextCat = targetList.includes(editingItem.category) ? editingItem.category : targetList[0];
+        setEditingItem({
+          ...editingItem,
+          type: newType,
+          category: nextCat
+        });
+      };
+
+      // 儲存修改
+      const handleSaveEdit = (e) => {
+        e.preventDefault();
+        if (!editingItem) return;
+        const parsedAmount = parseFloat(editingItem.amount);
+        if (!editingItem.amount || isNaN(parsedAmount) || parsedAmount <= 0) {
+          alert('請輸入有效的金額！');
+          return;
+        }
+
+        const newDay = Number(editingItem.day) || 1;
+        const updatedDate = (newDay === editingItem.originalDay && editingItem.date)
+          ? editingItem.date
+          : `${Number(displayMonth)}月${newDay}日`;
+
+        const updatedRecord = {
+          id: editingItem.id,
+          amount: parsedAmount,
+          note: editingItem.note.trim() || editingItem.category.split(' ')[0],
+          category: editingItem.category,
+          day: newDay,
+          date: updatedDate
+        };
+
+        let nextExpenses = [...expenses];
+        let nextIncomes = [...incomes];
+
+        if (editingItem.originalType === editingItem.type) {
+          if (editingItem.type === 'expense') {
+            nextExpenses = nextExpenses.map(item => item.id === editingItem.id ? updatedRecord : item);
+          } else {
+            nextIncomes = nextIncomes.map(item => item.id === editingItem.id ? updatedRecord : item);
+          }
+        } else {
+          if (editingItem.originalType === 'expense') {
+            nextExpenses = nextExpenses.filter(item => item.id !== editingItem.id);
+            nextIncomes = [updatedRecord, ...nextIncomes];
+          } else {
+            nextIncomes = nextIncomes.filter(item => item.id !== editingItem.id);
+            nextExpenses = [updatedRecord, ...nextExpenses];
+          }
+        }
+
+        saveMonthData(budget, nextExpenses, nextIncomes);
+        setEditingItem(null);
+      };
+
+      // 刪除單筆紀錄
       const handleDeleteRecord = (id, type) => {
         if (!confirm('確定要刪除這筆紀錄嗎？')) return;
         if (type === 'expense') {
@@ -314,7 +439,6 @@
         document.body.removeChild(link);
       };
 
-      // 匯出 CSV (不使用 async/await 以確保相容性)
       const handleExportCSV = () => {
         let csvContent = "\uFEFF月份,類型,日期,分類,細項明目,金額\n";
         let hasData = false;
@@ -364,16 +488,39 @@
       const totalIncome = incomes.reduce((sum, item) => sum + Number(item.amount || 0), 0);
       const remaining = budget - totalExpense;
       const isOverBudget = remaining < 0;
-      const [displayYear, displayMonth] = currentMonth.split('-');
 
-      const combinedRecords = [
-        ...expenses.map(item => ({ ...item, recordType: 'expense' })),
-        ...incomes.map(item => ({ ...item, recordType: 'income' }))
-      ]
+      // 合併所有紀錄以統計各日筆數與篩選
+      const allMonthRecords = [
+        ...expenses.map(item => ({ ...item, recordType: 'expense', dayNum: getRecordDay(item) })),
+        ...incomes.map(item => ({ ...item, recordType: 'income', dayNum: getRecordDay(item) }))
+      ];
+
+      // 統計本月有紀錄的日期
+      const dayCountMap = {};
+      allMonthRecords.forEach(item => {
+        dayCountMap[item.dayNum] = (dayCountMap[item.dayNum] || 0) + 1;
+      });
+      const activeDays = Object.keys(dayCountMap).map(Number).sort((a, b) => b - a);
+
+      // 依收支類型與指定日期篩選，並按日期新到舊排序
+      const filteredRecords = allMonthRecords
         .filter(item => listFilter === 'all' || item.recordType === listFilter)
-        .sort((a, b) => b.id - a.id);
+        .filter(item => selectedFilterDay === 'all' || item.dayNum === Number(selectedFilterDay))
+        .sort((a, b) => {
+          if (b.dayNum !== a.dayNum) return b.dayNum - a.dayNum;
+          return b.id - a.id;
+        });
+
+      // 特定日期的收支小計
+      const selectedDayExpense = selectedFilterDay === 'all' ? 0 : allMonthRecords
+        .filter(item => item.dayNum === Number(selectedFilterDay) && item.recordType === 'expense')
+        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const selectedDayIncome = selectedFilterDay === 'all' ? 0 : allMonthRecords
+        .filter(item => item.dayNum === Number(selectedFilterDay) && item.recordType === 'income')
+        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
       const currentCategories = entryType === 'expense' ? expenseCategories : incomeCategories;
+      const dayOptions = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
       if (showSettings) {
         return (
@@ -386,7 +533,7 @@
             </div>
             
             <div className="bg-gray-800 rounded-2xl p-5 mb-5 shadow-sm border border-gray-700">
-              <label className="block text-sm text-gray-400 mb-2">設定 {displayMonth} 月支出預算上限</label>
+              <label className="block text-sm text-gray-400 mb-2">設定 {Number(displayMonth)} 月支出預算上限</label>
               <input 
                 type="number" inputMode="decimal" value={budget || ''}
                 onChange={(e) => setBudget(parseFloat(e.target.value) || 0)}
@@ -464,7 +611,7 @@
           <div className="flex justify-between items-center mb-4 px-2 pt-2">
             <button onClick={() => changeMonth(-1)} className="p-2 text-gray-400 active:scale-90 font-bold text-xl">&lt;</button>
             <h2 className="text-lg font-bold flex items-center gap-2">
-              {displayYear} 年 {displayMonth} 月
+              {displayYear} 年 {Number(displayMonth)} 月
               {isLoading && <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>}
             </h2>
             <button onClick={() => changeMonth(1)} className="p-2 text-gray-400 active:scale-90 font-bold text-xl">&gt;</button>
@@ -520,7 +667,7 @@
               </button>
             </div>
 
-            <div className="flex gap-3 mb-4">
+            <div className="flex gap-2.5 mb-3">
               <div className="flex-1">
                 <label className="block text-xs text-gray-400 mb-1 ml-1">金額</label>
                 <input 
@@ -542,15 +689,29 @@
               </div>
             </div>
             
-            <div className="mb-4">
-              <label className="block text-xs text-gray-400 mb-1 ml-1">細項 / 明目</label>
-              <input 
-                type="text" value={note} onChange={(e) => setNote(e.target.value)}
-                placeholder={entryType === 'expense' ? '例如：雞腿便當' : '例如：本薪、平日加班費、獎金'} 
-                className={`w-full bg-gray-700 text-white placeholder-gray-400 rounded-xl p-3 text-[16px] focus:outline-none focus:ring-2 ${
-                  entryType === 'expense' ? 'focus:ring-blue-500' : 'focus:ring-green-500'
-                }`}
-              />
+            <div className="flex gap-2.5 mb-4">
+              <div className="w-28 flex-shrink-0">
+                <label className="block text-xs text-gray-400 mb-1 ml-1">日期</label>
+                <select
+                  value={entryDay}
+                  onChange={(e) => setEntryDay(Number(e.target.value))}
+                  className="w-full bg-gray-700 text-white rounded-xl p-3 text-[16px] font-medium focus:outline-none appearance-none text-center"
+                >
+                  {dayOptions.map(d => (
+                    <option key={d} value={d}>{Number(displayMonth)}/{d}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex-1">
+                <label className="block text-xs text-gray-400 mb-1 ml-1">細項 / 明目</label>
+                <input 
+                  type="text" value={note} onChange={(e) => setNote(e.target.value)}
+                  placeholder={entryType === 'expense' ? '例如：雞腿便當' : '例如：本薪、加班費'} 
+                  className={`w-full bg-gray-700 text-white placeholder-gray-400 rounded-xl p-3 text-[16px] focus:outline-none focus:ring-2 ${
+                    entryType === 'expense' ? 'focus:ring-blue-500' : 'focus:ring-green-500'
+                  }`}
+                />
+              </div>
             </div>
 
             <button 
@@ -564,7 +725,7 @@
             </button>
           </form>
 
-          {/* 收支明細列表 */}
+          {/* 收支明細與每日查詢區塊 */}
           <div>
             <div className="flex items-center justify-between mb-3 px-1">
               <h3 className="text-gray-400 text-sm font-bold">收支明細</h3>
@@ -590,13 +751,79 @@
               </div>
             </div>
 
+            {/* 每日查詢列：下拉選單 + 有紀錄日期快捷鍵 */}
+            <div className="bg-gray-800/80 border border-gray-700/80 rounded-2xl p-3 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <span className="text-xs text-gray-400 font-medium">📅 按日期篩選 ({Number(displayMonth)}月)：</span>
+                <select
+                  value={selectedFilterDay}
+                  onChange={(e) => setSelectedFilterDay(e.target.value)}
+                  className="bg-gray-700 text-white text-[16px] rounded-xl px-3 py-1.5 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="all">全部日期 ({allMonthRecords.length}筆)</option>
+                  {dayOptions.map(d => (
+                    <option key={d} value={String(d)}>
+                      {Number(displayMonth)}月{d}日 {dayCountMap[d] ? `(${dayCountMap[d]}筆)` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 有消費/收入的日期快捷標籤 */}
+              {activeDays.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  <button
+                    onClick={() => setSelectedFilterDay('all')}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold flex-shrink-0 transition-colors ${
+                      selectedFilterDay === 'all'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-700 text-gray-300'
+                    }`}
+                  >
+                    整月
+                  </button>
+                  {activeDays.map(d => (
+                    <button
+                      key={d}
+                      onClick={() => setSelectedFilterDay(String(d))}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold flex-shrink-0 transition-colors ${
+                        selectedFilterDay === String(d)
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-gray-700 text-gray-300'
+                      }`}
+                    >
+                      {d}日
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* 選中特定日期時，顯示當日收支小計 */}
+              {selectedFilterDay !== 'all' && (
+                <div className="mt-2.5 pt-2.5 border-t border-gray-700 flex justify-between items-center text-xs">
+                  <span className="text-blue-300 font-bold">
+                    {Number(displayMonth)}月{selectedFilterDay}日 統計
+                  </span>
+                  <div className="flex gap-3">
+                    <span className="text-gray-200">支出：<b>${selectedDayExpense.toLocaleString()}</b></span>
+                    {selectedDayIncome > 0 && (
+                      <span className="text-green-400">收入：<b>+${selectedDayIncome.toLocaleString()}</b></span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 明細卡片列表 */}
             {isLoading ? (
               <p className="text-center text-gray-500 py-6 text-sm">載入資料中...</p>
-            ) : combinedRecords.length === 0 ? (
-              <p className="text-center text-gray-500 py-6 text-sm">這個月還沒有相關紀錄喔！</p>
+            ) : filteredRecords.length === 0 ? (
+              <p className="text-center text-gray-500 py-6 text-sm">
+                {selectedFilterDay === 'all' ? '這個月還沒有相關紀錄喔！' : `${Number(displayMonth)}月${selectedFilterDay}日 沒有符合的紀錄`}
+              </p>
             ) : (
               <div className="space-y-3">
-                {combinedRecords.map((item) => {
+                {filteredRecords.map((item) => {
                   const isIncome = item.recordType === 'income';
                   const parts = item.category.trim().split(' ');
                   const hasEmoji = parts.length > 1;
@@ -606,30 +833,44 @@
                   return (
                     <div 
                       key={`${item.recordType}-${item.id}`} 
-                      className={`bg-gray-800 border p-4 rounded-2xl flex items-center justify-between shadow-sm ${
+                      className={`bg-gray-800 border p-3.5 rounded-2xl flex items-center justify-between shadow-sm ${
                         isIncome ? 'border-green-900/60' : 'border-gray-700'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`${hasEmoji ? 'text-2xl' : 'text-sm font-bold'} p-2 rounded-xl flex-shrink-0 w-12 h-12 flex items-center justify-center ${
+                      <div 
+                        onClick={() => openEditModal(item)}
+                        className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer active:opacity-75"
+                      >
+                        <div className={`${hasEmoji ? 'text-2xl' : 'text-sm font-bold'} p-2 rounded-xl flex-shrink-0 w-11 h-11 flex items-center justify-center ${
                           isIncome ? 'bg-green-950/80 text-green-300' : 'bg-gray-700 text-gray-200'
                         }`}>
                           {iconText}
                         </div>
-                        <div>
-                          <p className="font-bold text-[16px] text-gray-100">{item.note}</p>
-                          <p className="text-xs text-gray-400">{item.date} · {catLabel}</p>
+                        <div className="min-w-0">
+                          <p className="font-bold text-[16px] text-gray-100 truncate">{item.note}</p>
+                          <p className="text-xs text-gray-400 truncate">{item.date} · {catLabel}</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className={`font-bold text-lg flex-shrink-0 ${
-                          isIncome ? 'text-green-400' : 'text-gray-100'
-                        }`}>
+                      <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                        <span 
+                          onClick={() => openEditModal(item)}
+                          className={`font-bold text-lg cursor-pointer mr-1 ${
+                            isIncome ? 'text-green-400' : 'text-gray-100'
+                          }`}
+                        >
                           {isIncome ? '+' : '-'}${Number(item.amount).toLocaleString()}
                         </span>
                         <button 
+                          onClick={() => openEditModal(item)} 
+                          className="text-blue-400 active:text-blue-300 bg-gray-700/70 rounded-lg px-2 py-1.5 text-xs font-bold"
+                          title="修改"
+                        >
+                          ✎
+                        </button>
+                        <button 
                           onClick={() => handleDeleteRecord(item.id, item.recordType)} 
-                          className="text-red-400 active:text-red-600 p-2"
+                          className="text-red-400 active:text-red-600 bg-gray-700/70 rounded-lg px-2 py-1.5 text-xs font-bold"
+                          title="刪除"
                         >
                           ✕
                         </button>
@@ -640,6 +881,118 @@
               </div>
             )}
           </div>
+
+          {/* 單筆紀錄修改視窗 (Modal) */}
+          {editingItem && (
+            <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+              <form 
+                onSubmit={handleSaveEdit} 
+                className="bg-gray-800 border border-gray-700 w-full max-w-md rounded-3xl p-5 shadow-2xl"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white">修改記帳內容</h3>
+                  <button 
+                    type="button" 
+                    onClick={() => setEditingItem(null)} 
+                    className="text-gray-400 hover:text-white p-1 text-lg"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* 修改類型切換 */}
+                <div className="grid grid-cols-2 gap-2 bg-gray-900 p-1 rounded-2xl mb-4">
+                  <button
+                    type="button"
+                    onClick={() => handleEditTypeSwitch('expense')}
+                    className={`py-2 rounded-xl text-sm font-bold transition-all ${
+                      editingItem.type === 'expense'
+                        ? 'bg-blue-600 text-white shadow'
+                        : 'text-gray-400'
+                    }`}
+                  >
+                    支出
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleEditTypeSwitch('income')}
+                    className={`py-2 rounded-xl text-sm font-bold transition-all ${
+                      editingItem.type === 'income'
+                        ? 'bg-green-600 text-white shadow'
+                        : 'text-gray-400'
+                    }`}
+                  >
+                    收入
+                  </button>
+                </div>
+
+                <div className="flex gap-2.5 mb-3">
+                  <div className="flex-1">
+                    <label className="block text-xs text-gray-400 mb-1 ml-1">金額</label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={editingItem.amount}
+                      onChange={(e) => setEditingItem({ ...editingItem, amount: e.target.value })}
+                      className="w-full bg-gray-700 text-white rounded-xl p-3 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 text-[16px]"
+                    />
+                  </div>
+                  <div className="w-2/5">
+                    <label className="block text-xs text-gray-400 mb-1 ml-1">分類</label>
+                    <select
+                      value={editingItem.category}
+                      onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
+                      className="w-full bg-gray-700 text-white rounded-xl p-3 text-[16px] font-medium focus:outline-none appearance-none"
+                    >
+                      {(editingItem.type === 'expense' ? expenseCategories : incomeCategories).map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex gap-2.5 mb-5">
+                  <div className="w-28 flex-shrink-0">
+                    <label className="block text-xs text-gray-400 mb-1 ml-1">日期</label>
+                    <select
+                      value={editingItem.day}
+                      onChange={(e) => setEditingItem({ ...editingItem, day: Number(e.target.value) })}
+                      className="w-full bg-gray-700 text-white rounded-xl p-3 text-[16px] font-medium focus:outline-none appearance-none text-center"
+                    >
+                      {dayOptions.map(d => (
+                        <option key={d} value={d}>{Number(displayMonth)}/{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex-1">
+                    <label className="block text-xs text-gray-400 mb-1 ml-1">細項 / 明目</label>
+                    <input
+                      type="text"
+                      value={editingItem.note}
+                      onChange={(e) => setEditingItem({ ...editingItem, note: e.target.value })}
+                      className="w-full bg-gray-700 text-white rounded-xl p-3 text-[16px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(null)}
+                    className="w-full bg-gray-700 text-gray-200 font-bold rounded-xl p-3 active:scale-95"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl p-3 shadow-md active:scale-95"
+                  >
+                    儲存修改
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
           
         </div>
       );
