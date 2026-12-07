@@ -7,7 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="記帳本">
-  <link rel="apple-touch-icon" href="https://ui-avatars.com/api/?name=記帳&background=000000&color=fff&size=256">
+  
+  <!-- 👇 就是這一行控制桌面圖示！目前先幫您換成深藍色底的「帳」字 -->
+  <link rel="apple-touch-icon" href="https://ui-avatars.com/api/?name=帳&background=1e3a8a&color=fff&size=256">
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
@@ -62,14 +64,12 @@
       return 1;
     }
 
-    // 取得指定日期的星期幾
     function getWeekDayStr(year, month, day) {
       const days = ['日', '一', '二', '三', '四', '五', '六'];
       return days[new Date(Number(year), Number(month) - 1, Number(day)).getDay()];
     }
 
     function App() {
-      // 取得真實的今天日期
       const now = new Date();
       const currentRealDay = now.getDate();
       const currentRealMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -199,7 +199,6 @@
         const weekDay = getWeekDayStr(displayYear, displayMonth, chosenDay);
         let formattedDate = `${Number(displayMonth)}月${chosenDay}日 (${weekDay})`;
         
-        // 若新增當下剛好是真正的今天，則附上時間
         if (isViewingCurrentMonth && chosenDay === currentRealDay) {
           formattedDate = new Date().toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         }
@@ -374,7 +373,6 @@
             <div className="bg-gray-800 rounded-2xl p-5 mb-5 shadow-sm border border-gray-700">
               <label className="block text-sm text-gray-400 mb-2">設定 {Number(displayMonth)} 月支出預算上限</label>
               <input type="number" inputMode="decimal" value={budget || ''} onChange={(e) => setBudget(parseFloat(e.target.value) || 0)} className="w-full bg-transparent text-2xl font-bold text-white border-b-2 border-gray-700 pb-2 focus:outline-none focus:border-blue-500 text-[16px]" placeholder="例如: 15000" />
-              <p className="text-xs text-gray-500 mt-2">當月收入已改為在首頁逐筆新增明目並自動加總。</p>
             </div>
 
             <div className="bg-gray-800 rounded-2xl p-5 mb-5 shadow-sm border border-gray-700">
@@ -428,22 +426,16 @@
             <button onClick={() => changeMonth(1)} className="p-2 text-gray-400 active:scale-90 font-bold text-xl">&gt;</button>
           </div>
 
-          {/* 預算與收支總覽卡片 */}
+          {/* 預算與「支出」總覽卡片 */}
           <div className="bg-black text-white rounded-3xl p-6 mb-6 shadow-md relative overflow-hidden border border-gray-800">
             <button onClick={() => setShowSettings(true)} className="absolute top-4 right-4 text-gray-400 active:text-white p-2">⚙️ 設定</button>
             <p className="text-gray-400 text-sm mb-1">剩餘預算 (上限 ${budget.toLocaleString()})</p>
             <h1 className={`text-4xl font-bold mb-4 tracking-tight ${isOverBudget ? 'text-red-500' : 'text-white'}`}>
               ${remaining.toLocaleString()}
             </h1>
-            <div className="flex justify-between border-t border-gray-800 pt-4">
-              <div>
-                <p className="text-gray-400 text-xs">當月支出 ({expenses.length} 筆)</p>
-                <p className="font-semibold text-lg">${totalExpense.toLocaleString()}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-gray-400 text-xs">當月總收入 ({incomes.length} 筆)</p>
-                <p className="font-semibold text-lg text-green-400">+${totalIncome.toLocaleString()}</p>
-              </div>
+            <div className="border-t border-gray-800 pt-4">
+              <p className="text-gray-400 text-xs mb-0.5">當月總支出 ({expenses.length} 筆)</p>
+              <p className="font-semibold text-lg text-gray-100">${totalExpense.toLocaleString()}</p>
             </div>
           </div>
 
@@ -454,6 +446,14 @@
               <button type="button" onClick={() => handleSwitchType('expense')} className={`py-2 rounded-xl text-sm font-bold transition-all ${entryType === 'expense' ? 'bg-blue-600 text-white shadow' : 'text-gray-400'}`}>－ 新增支出</button>
               <button type="button" onClick={() => handleSwitchType('income')} className={`py-2 rounded-xl text-sm font-bold transition-all ${entryType === 'income' ? 'bg-green-600 text-white shadow' : 'text-gray-400'}`}>＋ 新增收入</button>
             </div>
+
+            {/* 收入專屬的總計區塊 */}
+            {entryType === 'income' && (
+              <div className="flex justify-between items-center bg-gray-900/50 border border-green-900/30 rounded-xl p-3 mb-4">
+                <span className="text-xs text-gray-400 font-medium ml-1">本月累計收入</span>
+                <span className="text-lg font-bold text-green-400">+${totalIncome.toLocaleString()}</span>
+              </div>
+            )}
 
             <div className="flex gap-2.5 mb-3">
               <div className="flex-1">
@@ -548,7 +548,6 @@
                     if (isSelected) {
                       btnClass += "bg-blue-600 text-white border-blue-600";
                     } else if (isToday) {
-                      // 💡 只有在「今天」時給予專屬底色
                       btnClass += "bg-blue-900/40 text-blue-300 border-blue-800/60";
                     } else {
                       btnClass += "bg-gray-700 text-gray-300 border-transparent";
@@ -574,7 +573,7 @@
               )}
             </div>
 
-            {/* 明細卡片列表 - 維持原汁原味的乾淨設計 */}
+            {/* 明細卡片列表 */}
             {isLoading ? (
               <p className="text-center text-gray-500 py-6 text-sm">載入資料中...</p>
             ) : filteredRecords.length === 0 ? (
