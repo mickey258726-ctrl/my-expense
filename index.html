@@ -7,8 +7,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="記帳本">
-  
-  <!-- 👇 就是這一行控制桌面圖示！目前先幫您換成深藍色底的「帳」字 -->
   <link rel="apple-touch-icon" href="https://ui-avatars.com/api/?name=帳&background=1e3a8a&color=fff&size=256">
   
   <script src="https://cdn.tailwindcss.com"></script>
@@ -16,7 +14,7 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   
-  <!-- Firebase 雲端資料庫 SDK (預留，未申請時不影響使用) -->
+  <!-- Firebase 雲端資料庫 SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 </head>
@@ -24,9 +22,6 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    // ==========================================
-    // 未來若申請好 Firebase，再將金鑰貼在下方引號內即可升級雲端同步
-    // ==========================================
     const firebaseConfig = {
       apiKey: "請貼上您的_apiKey",
       authDomain: "請貼上您的_authDomain",
@@ -36,7 +31,6 @@
       messagingSenderId: "請貼上您的_messagingSenderId",
       appId: "請貼上您的_appId"
     };
-    // ==========================================
 
     const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("請貼上");
     let db = null;
@@ -426,7 +420,7 @@
             <button onClick={() => changeMonth(1)} className="p-2 text-gray-400 active:scale-90 font-bold text-xl">&gt;</button>
           </div>
 
-          {/* 預算與「支出」總覽卡片 */}
+          {/* 預算與「支出」總覽卡片 (隱藏收入) */}
           <div className="bg-black text-white rounded-3xl p-6 mb-6 shadow-md relative overflow-hidden border border-gray-800">
             <button onClick={() => setShowSettings(true)} className="absolute top-4 right-4 text-gray-400 active:text-white p-2">⚙️ 設定</button>
             <p className="text-gray-400 text-sm mb-1">剩餘預算 (上限 ${budget.toLocaleString()})</p>
