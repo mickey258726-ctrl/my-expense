@@ -7,6 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="記帳本">
+  
+  <!-- 若您有上傳自訂桌面圖示，記得把 href="換成您的圖片檔名" -->
   <link rel="apple-touch-icon" href="https://ui-avatars.com/api/?name=帳&background=1e3a8a&color=fff&size=256">
   
   <script src="https://cdn.tailwindcss.com"></script>
@@ -14,7 +16,7 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   
-  <!-- Firebase 雲端資料庫 SDK -->
+  <!-- Firebase 雲端資料庫 SDK (預留，未申請時不影響使用) -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 </head>
@@ -22,6 +24,9 @@
   <div id="root"></div>
 
   <script type="text/babel">
+    // ==========================================
+    // 未來若申請好 Firebase，再將金鑰貼在下方引號內即可升級雲端同步
+    // ==========================================
     const firebaseConfig = {
       apiKey: "請貼上您的_apiKey",
       authDomain: "請貼上您的_authDomain",
@@ -31,6 +36,7 @@
       messagingSenderId: "請貼上您的_messagingSenderId",
       appId: "請貼上您的_appId"
     };
+    // ==========================================
 
     const isFirebaseConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("請貼上");
     let db = null;
@@ -420,7 +426,7 @@
             <button onClick={() => changeMonth(1)} className="p-2 text-gray-400 active:scale-90 font-bold text-xl">&gt;</button>
           </div>
 
-          {/* 預算與「支出」總覽卡片 (隱藏收入) */}
+          {/* 預算與「支出」總覽卡片 (乾淨版，完全隱藏總收入) */}
           <div className="bg-black text-white rounded-3xl p-6 mb-6 shadow-md relative overflow-hidden border border-gray-800">
             <button onClick={() => setShowSettings(true)} className="absolute top-4 right-4 text-gray-400 active:text-white p-2">⚙️ 設定</button>
             <p className="text-gray-400 text-sm mb-1">剩餘預算 (上限 ${budget.toLocaleString()})</p>
@@ -441,7 +447,7 @@
               <button type="button" onClick={() => handleSwitchType('income')} className={`py-2 rounded-xl text-sm font-bold transition-all ${entryType === 'income' ? 'bg-green-600 text-white shadow' : 'text-gray-400'}`}>＋ 新增收入</button>
             </div>
 
-            {/* 收入專屬的總計區塊 */}
+            {/* 收入專屬的總計區塊 (只在點選「新增收入」時才出現) */}
             {entryType === 'income' && (
               <div className="flex justify-between items-center bg-gray-900/50 border border-green-900/30 rounded-xl p-3 mb-4">
                 <span className="text-xs text-gray-400 font-medium ml-1">本月累計收入</span>
@@ -521,7 +527,7 @@
                 </select>
               </div>
 
-              {/* 日期快捷按鈕列：針對「今天」動態加入底色標記 */}
+              {/* 日期快捷按鈕列 */}
               {activeDays.length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto pb-1">
                   <button
